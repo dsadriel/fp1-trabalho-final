@@ -1,0 +1,12 @@
+# Datasets e saídas geradas
+data/
+output/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# macOS
+.DS_Store
