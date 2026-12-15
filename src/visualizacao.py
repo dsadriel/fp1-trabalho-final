@@ -11,6 +11,7 @@ from PIL import Image, ImageDraw
 
 from src.entrada_saida import salva_imagem
 from src.metricas import diferenca_media_compensada
+from src.transformacao import reprojeta_imagem
 
 
 def _mapa_calor(cinza: np.ndarray, vmax: float = 80.0) -> np.ndarray:
@@ -54,14 +55,18 @@ def _desenha_correspondencias(
     max_linhas: int = 80,
 ) -> np.ndarray:
     """Desenha pares casados lado a lado (inliers em verde, outliers em vermelho)."""
-    h, w = img_ref.shape[:2]
-    escala = largura_painel / float(w)
-    nova_h = max(1, int(round(h * escala)))
+    h1, w1 = img_ref.shape[:2]
+    h2, w2 = img_alvo.shape[:2]
+    escala1 = largura_painel / float(w1)
+    escala2 = largura_painel / float(w2)
+    nova_h1 = max(1, int(round(h1 * escala1)))
+    nova_h2 = max(1, int(round(h2 * escala2)))
+    altura_canvas = max(nova_h1, nova_h2)
 
-    p1 = Image.fromarray(img_ref).resize((largura_painel, nova_h), Image.Resampling.BILINEAR)
-    p2 = Image.fromarray(img_alvo).resize((largura_painel, nova_h), Image.Resampling.BILINEAR)
+    p1 = Image.fromarray(img_ref).resize((largura_painel, nova_h1), Image.Resampling.BILINEAR)
+    p2 = Image.fromarray(img_alvo).resize((largura_painel, nova_h2), Image.Resampling.BILINEAR)
 
-    canvas = Image.new("RGB", (largura_painel * 2, nova_h))
+    canvas = Image.new("RGB", (largura_painel * 2, altura_canvas))
     canvas.paste(p1, (0, 0))
     canvas.paste(p2, (largura_painel, 0))
     draw = ImageDraw.Draw(canvas)
@@ -74,8 +79,8 @@ def _desenha_correspondencias(
         idx_out = idx_out[np.linspace(0, len(idx_out) - 1, max_linhas // 3, dtype=int)]
 
     for i in list(idx_out) + list(idx_inl):
-        x1, y1 = float(q_ref[i, 0] * escala), float(q_ref[i, 1] * escala)
-        x2, y2 = float(q_alvo[i, 0] * escala + largura_painel), float(q_alvo[i, 1] * escala)
+        x1, y1 = float(q_ref[i, 0] * escala1), float(q_ref[i, 1] * escala1)
+        x2, y2 = float(q_alvo[i, 0] * escala2 + largura_painel), float(q_alvo[i, 1] * escala2)
         cor = (34, 197, 94) if inliers[i] else (239, 68, 68)
         draw.line([(x1, y1), (x2, y2)], fill=cor, width=1)
         draw.ellipse([(x1 - 3, y1 - 3), (x1 + 3, y1 + 3)], outline=cor, width=2)
@@ -112,7 +117,8 @@ def salva_figuras_par(
     salva_imagem(fig_corr, pasta / "correspondencias.png")
 
     # 2. Sobreposição 50/50: Original vs Rígida vs Homografia
-    mistura_orig = (0.5 * img_ref.astype(np.float32) + 0.5 * img_alvo.astype(np.float32)).astype(np.uint8)
+    img_alvo_orig, valida_orig = reprojeta_imagem(img_alvo, np.eye(3, dtype=np.float64), img_ref.shape[:2])
+    mistura_orig = (0.5 * img_ref.astype(np.float32) + 0.5 * img_alvo_orig.astype(np.float32)).astype(np.uint8)
     mistura_rig = (0.5 * img_ref.astype(np.float32) + 0.5 * res_rigida["alinhada"].astype(np.float32)).astype(np.uint8)
     mistura_hom = (0.5 * img_ref.astype(np.float32) + 0.5 * res_homografia["alinhada"].astype(np.float32)).astype(np.uint8)
 
@@ -128,8 +134,7 @@ def salva_figuras_par(
     canvas_sobrep.save(pasta / "sobreposicao_50_50.png")
 
     # 3. Mapa de diferença compensada: Original vs Rígida vs Homografia
-    valida_orig = np.ones(img_ref.shape[:2], dtype=bool)
-    dif_orig, mae_orig = diferenca_media_compensada(img_ref, img_alvo, valida_orig)
+    dif_orig, mae_orig = diferenca_media_compensada(img_ref, img_alvo_orig, valida_orig)
     dif_rig, mae_rig = diferenca_media_compensada(img_ref, res_rigida["alinhada"], res_rigida["valida"])
     dif_hom, mae_hom = diferenca_media_compensada(img_ref, res_homografia["alinhada"], res_homografia["valida"])
 

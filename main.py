@@ -93,9 +93,9 @@ def modo_mosaico(pasta: Path) -> None:
     print(f"=== Modo Mosaico: {pasta} ({len(caminhos)} imagens) ===")
     print(f"Comparando Rigida vs. Homografia no par ({caminhos[0].name} <- {caminhos[1].name}):")
 
-    valida_orig = np.ones(img_ref.shape[:2], dtype=bool)
-    _, mae_orig = diferenca_media_compensada(img_ref, img_seg, valida_orig)
-    zncc_orig = zncc_global(img_ref, img_seg, valida_orig)
+    img_seg_orig, valida_orig = reprojeta_imagem(img_seg, np.eye(3, dtype=np.float64), img_ref.shape[:2])
+    _, mae_orig = diferenca_media_compensada(img_ref, img_seg_orig, valida_orig)
+    zncc_orig = zncc_global(img_ref, img_seg_orig, valida_orig)
     print(f"  Original   | MAE: {mae_orig:5.2f} | ZNCC: {zncc_orig:.4f}")
 
     # Sem restrição rígida de deslocamento para suportar cenas com grande mudança de vista
