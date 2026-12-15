@@ -1,6 +1,6 @@
-# Plano de Implementação (Versão Enxuta)
+# Plano de Implementação
 
-Arquitetura simplificada com **3 arquivos em Python + NumPy** (e Pillow apenas para abrir/salvar imagens), pensada para ser fácil de ler, apresentar ao vivo e incluir na íntegra no relatório impresso.
+Arquitetura modular (um arquivo por etapa do pipeline da literatura), com funções diretas, poucos parâmetros e **100% implementada em Python + NumPy** (usando Pillow apenas para abrir/salvar imagens).
 
 ---
 
@@ -11,28 +11,29 @@ fp1-trabalho-final/
 ├── README.md
 ├── ENUNCIADO.pdf
 ├── src/
-│   ├── pipeline.py    # Algoritmo completo do zero (Harris, ZNCC, Kabsch, DLT, RANSAC, Warping, Mosaico)
-│   └── avaliacao.py   # Métricas (inliers, RMSE/mediana, MAE, ZNCC global) e salvamento de figuras/GIF
-└── main.py            # Entrada simples: par, sequencia ou sintetico
+│   ├── __init__.py
+│   ├── entrada_saida.py     # Leitura/escrita (PIL), RGB->cinza BT.601, redimensionamento bilinear
+│   ├── caracteristicas.py   # Convolução separável, Gaussiana, Sobel, Harris e NMS 2D
+│   ├── casamento.py         # Patches normalizados, ZNCC e verificação cruzada
+│   ├── registro.py          # Rígida (Kabsch/Procrustes), Homografia (DLT Normalizado) e RANSAC
+│   ├── transformacao.py     # Mapeamento inverso (H^-1), interpolação bilinear e mosaico
+│   ├── metricas.py          # Inliers, RMSE/mediana, MAE compensado, ZNCC global e validação sintética
+│   └── visualizacao.py      # Figuras do modo par e GIF timelapse do modo sequência
+└── main.py                  # 3 comandos diretos: par, sequencia e sintetico
 ```
 
 ---
 
-## 2. O que entra em cada arquivo
+## 2. O que entra em cada módulo
 
-### `src/pipeline.py` (núcleo do algoritmo — 100% NumPy)
-- **Auxiliares:** `carrega_imagem`, `salva_imagem`, `rgb_para_cinza`, `redimensiona_bilinear`.
-- **Etapa 1 — Características:** `filtro_gaussiano`, `gradientes_sobel`, `detecta_cantos_harris` (com NMS).
-- **Etapa 2 — Casamento:** `extrai_descritores` (patches normalizados) e `pareia_cantos_zncc` (ZNCC + verificação cruzada).
-- **Etapa 3 — Registro:** `ajusta_rigida_kabsch` (SVD), `ajusta_homografia_dlt` (DLT normalizado) e `estima_ransac` (para ambos os modelos).
-- **Etapa 4 — Reamostragem:** `reprojeta_imagem` (mapeamento inverso + interpolação bilinear + máscara válida) e `compoe_mosaico` (junta as duas imagens num *canvas* expandido).
-- **Função principal:** `alinha_imagens(img_ref, img_alvo, modelo="homografia")`.
-
-### `src/avaliacao.py` (métricas e saídas visuais)
-- **Métricas:** `metricas_pontos` (*inliers*, RMSE, mediana), `diferenca_media_compensada` (MAE) e `zncc_global`.
-- **Visualizações:** `salva_figuras_par` (correspondências, sobreposição 50/50, diferença e mosaico) e `salva_timelapse` (GIF Original vs. Alinhada).
-
-### `main.py` (3 modos diretos, sem excesso de flags)
-- `python3 main.py par <img_ref> <img_alvo>` — compara **Rígida vs. Homografia**, imprime métricas e salva figuras + mosaico.
-- `python3 main.py sequencia <pasta>` — alinha todas as imagens da pasta usando a primeira como referência, salva as imagens alinhadas e gera o GIF *timelapse*.
-- `python3 main.py sintetico <imagem>` — aplica uma transformação conhecida, roda o pipeline e imprime o erro exato contra o gabarito.
+- **`src/entrada_saida.py`**: `carrega_imagem`, `salva_imagem`, `rgb_para_cinza`, `redimensiona_bilinear`, `lista_imagens`.
+- **`src/caracteristicas.py`**: `filtro_gaussiano`, `gradientes_sobel`, `filtro_maximo_2d`, `detecta_cantos_harris`.
+- **`src/casamento.py`**: `extrai_descritores`, `pareia_cantos_zncc`.
+- **`src/registro.py`**: `aplica_transformacao`, `ajusta_rigida_kabsch`, `ajusta_homografia_dlt`, `estima_ransac`.
+- **`src/transformacao.py`**: `reprojeta_imagem`, `calcula_recorte_comum`, `compoe_mosaico`.
+- **`src/metricas.py`**: `metricas_pontos`, `diferenca_media_compensada`, `zncc_global`, `executa_validacao_sintetica`.
+- **`src/visualizacao.py`**: `salva_figuras_par`, `salva_timelapse`.
+- **`main.py`**:
+  - `python3 main.py par <img_ref> <img_alvo>` — compara Rígida vs. Homografia, imprime métricas e salva figuras + mosaico em `output/par/`.
+  - `python3 main.py sequencia <pasta>` — alinha todas as imagens da pasta usando a primeira como referência, salva em `output/sequencia/` e gera o GIF *timelapse*.
+  - `python3 main.py sintetico <imagem>` — aplica uma transformação conhecida, roda o pipeline e imprime o erro exato contra o gabarito.
