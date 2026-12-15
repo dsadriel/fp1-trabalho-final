@@ -67,7 +67,34 @@ Comparamos dois modelos geométricos 2D para avaliar na prática o ganho de mode
 
 ## 5. Avaliação e Entregáveis
 
-- *A definir* (métricas de avaliação, visualizações, relatório impresso e apresentação oral conforme [ENUNCIADO.pdf](ENUNCIADO.pdf)).
+### Métricas Quantitativas
+- **Geométricas (nos pontos casados):**
+  - Número e taxa de *inliers* do RANSAC (pares que concordam com a transformação estimada).
+  - Erro de reprojeção nos *inliers* (**RMSE** e **erro mediano** em pixels).
+- **Na imagem final (sobre pixels na região válida comum, antes vs. depois):**
+  - **Diferença Absoluta Média (MAE)** com compensação de exposição (descontando a diferença mediana de brilho entre as imagens).
+  - **ZNCC global** (correlação normalizada sobre os pixels da região válida, invariante a variações lineares de brilho e contraste).
+- **Validação sintética (*ground truth*):**
+  - Aplicação de uma transformação geométrica conhecida ($H_{\mathrm{gt}}$) sobre uma imagem real para medir o erro exato recuperado pelo pipeline em ambiente controlado, isolando a precisão do algoritmo das variações climáticas da cena.
+
+### Visualizações e Saídas
+- **Modo par (comparação Rígida vs. Homografia):**
+  - Cantos de Harris detectados e correspondências (*inliers* vs. *outliers*).
+  - Sobreposição 50/50 (*Original* vs. *Rígida* vs. *Homografia*).
+  - Mapa de diferença absoluta compensada (*Original* vs. *Rígida* vs. *Homografia*).
+- **Modo sequência (dataset completo):**
+  - Imagens finais alinhadas (com recorte da região comum válida sem bordas pretas).
+  - *Timelapse* comparativo lado a lado (*Original* vs. *Alinhada*).
+
+### Análise Crítica e Limitações
+- Impacto de variações fotométricas severas (nevoeiro fechado, *lens flare*, sombras fortes) no casamento de *patches*.
+- Limitações dos modelos geométricos: a transformação Rígida não corrige inclinação/perspectiva; a Homografia assume cena planar ou rotação pura da câmera, sofrendo **paralaxe** quando há deslocamento físico entre objetos próximos e distantes.
+- *Trade-off* entre velocidade e precisão na escolha da escala de detecção.
+
+### Entregáveis Acadêmicos *(conforme [ENUNCIADO.pdf](ENUNCIADO.pdf))*
+- Código-fonte completo, modular e executável ao vivo durante a apresentação.
+- Relatório impresso (grampeado) contendo teoria, justificativa, dados, bibliografia, código, resultados e análise crítica.
+- Slides para a apresentação oral (até 40 minutos).
 
 ---
 
