@@ -36,7 +36,7 @@ O sistema segue as quatro etapas canônicas de *Feature-based Image Registration
 - **Detector de Cantos de Harris** (*Harris & Stephens, 1988*) implementado manualmente:
   - Suavização Gaussiana separável e cálculo de gradientes espaciais $I_x, I_y$ via operador de Sobel.
   - Construção do tensor de estrutura $M$ suavizado por janela Gaussiana.
-  - Cálculo da resposta de Harris $R = \det(M) - k\,(\operatorname{tr}(M))^2$.
+  - Cálculo da resposta de Harris $R = \det(M) - k \cdot (\mathrm{tr}(M))^2$.
   - **Supressão Não-Máxima (NMS)** e seleção dos cantos mais salientes.
 
 ### Etapa 2 — Casamento de Características (*Feature Matching*)
