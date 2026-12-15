@@ -53,15 +53,53 @@ Comparamos dois modelos geométricos 2D para avaliar na prática o ganho de mode
 ### Etapa 4 — Reamostragem (*Image Warping*)
 - **Mapeamento inverso (*backward mapping*):** para cada pixel $(x, y)$ da imagem de destino, projeta-se via $H^{-1}$ para obter a coordenada contínua $(u, v)$ na imagem alvo, evitando buracos na imagem final.
 - **Interpolação Bilinear** (*Gonzalez & Woods, 2018*) implementada manualmente sobre os 4 vizinhos mais próximos.
-- **Recorte da área comum** para eliminar bordas pretas resultantes do alinhamento.
+- **Recorte da área comum** (no modo sequência) ou **composição em mosaico** sobre *canvas* expandido (no modo mosaico).
 
 ---
 
-## 4. Diretrizes de Implementação
+## 4. Estrutura e Execução
 
+### Estrutura do Projeto
+```text
+fp1-trabalho-final/
+├── main.py                  # Interface de linha de comando (mosaico, sequencia, sintetico)
+├── src/
+│   ├── entrada_saida.py     # Leitura/escrita (Pillow), BT.601 e redimensionamento bilinear
+│   ├── caracteristicas.py   # Convolução separável, Gaussiana, Sobel, Harris e NMS 2D
+│   ├── casamento.py         # Patches normalizados, ZNCC, verificação cruzada e teste de razão
+│   ├── registro.py          # Rígida (Kabsch/Procrustes), Homografia (DLT Normalizado) e RANSAC
+│   ├── transformacao.py     # Mapeamento inverso (H^-1), interpolação bilinear, recorte e mosaico
+│   ├── metricas.py          # Inliers, RMSE/mediana, MAE compensado, ZNCC global e validação sintética
+│   └── visualizacao.py      # Figuras comparativas e vídeo timelapse (MP4 / GIF)
+├── ENUNCIADO.pdf
+└── README.md
+```
+
+### Diretrizes de Implementação
 - **Linguagem:** Python 3 com **NumPy** para toda a matemática, convoluções, detecção, casamento, RANSAC, DLT e *warping*.
-- **Bibliotecas auxiliares:** **Pillow (`PIL`)** restrita estritamente à leitura/escrita de imagens (PNG/GIF) e desenho de figuras de diagnóstico.
-- **Proibição de caixas-pretas:** não utilizar funções prontas de registro, detecção de cantos, estimação de homografia ou *warping* (ex.: OpenCV, `scipy.ndimage`, MATLAB Image Processing Toolbox).
+- **Bibliotecas auxiliares:** **Pillow (`PIL`)** restrita estritamente à leitura/escrita de imagens e desenho de figuras; **`ffmpeg`** (opcional) usado apenas para codificar o *timelapse* em MP4 de alta qualidade (com *fallback* automático para GIF).
+- **Proibição de caixas-pretas:** sem uso de funções prontas de registro, detecção de cantos, estimação de homografia ou *warping* (ex.: OpenCV, `scipy.ndimage`, MATLAB Image Processing Toolbox).
+
+### Exemplos de Execução
+
+**1. Validação sintética (*ground truth* conhecido):**
+```bash
+python3 main.py sintetico data/janela-rafa/img_0000.png
+```
+Aplica transformações conhecidas (Rígida e Homografia), recupera com o pipeline, imprime o erro exato em pixels contra o gabarito e salva as imagens em `output/sintetico/`.
+
+**2. Modo mosaico (comparativo Rígida vs. Homografia + composição em *canvas* expandido):**
+```bash
+python3 main.py mosaico data/oxford-graf
+python3 main.py mosaico data/hpatches/v_posters
+```
+Compara Rígida vs. Homografia no primeiro par, imprime as métricas e salva `correspondencias.png`, `sobreposicao_50_50.png`, `mapa_diferenca.png` e `mosaico.png` em `output/mosaico/<nome_da_pasta>/`.
+
+**3. Modo sequência (alinhamento em lote + *timelapse* comparativo):**
+```bash
+python3 main.py sequencia data/janela-rafa
+```
+Alinha todas as imagens da pasta à primeira imagem, calcula o recorte comum sem bordas pretas, salva as imagens alinhadas em `output/sequencia/<nome_da_pasta>/alinhadas/` e gera o vídeo comparativo `timelapse.mp4` (Original vs. Alinhada).
 
 ---
 
@@ -78,13 +116,14 @@ Comparamos dois modelos geométricos 2D para avaliar na prática o ganho de mode
   - Aplicação de uma transformação geométrica conhecida ($H_{\mathrm{gt}}$) sobre uma imagem real para medir o erro exato recuperado pelo pipeline em ambiente controlado, isolando a precisão do algoritmo das variações climáticas da cena.
 
 ### Visualizações e Saídas
-- **Modo par (comparação Rígida vs. Homografia):**
+- **Modo mosaico (comparação Rígida vs. Homografia + composição):**
   - Cantos de Harris detectados e correspondências (*inliers* vs. *outliers*).
   - Sobreposição 50/50 (*Original* vs. *Rígida* vs. *Homografia*).
   - Mapa de diferença absoluta compensada (*Original* vs. *Rígida* vs. *Homografia*).
+  - Mosaico combinado em *canvas* expandido.
 - **Modo sequência (dataset completo):**
   - Imagens finais alinhadas (com recorte da região comum válida sem bordas pretas).
-  - *Timelapse* comparativo lado a lado (*Original* vs. *Alinhada*).
+  - *Timelapse* comparativo lado a lado em MP4 (*Original* vs. *Alinhada*).
 
 ### Análise Crítica e Limitações
 - Impacto de variações fotométricas severas (nevoeiro fechado, *lens flare*, sombras fortes) no casamento de *patches*.
