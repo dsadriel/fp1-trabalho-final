@@ -14,12 +14,12 @@ fp1-trabalho-final/
 │   └── PLANO_IMPLEMENTACAO.md
 ├── src/
 │   ├── __init__.py
-│   ├── entrada_saida.py     # Leitura/escrita (PIL), RGB->cinza BT.601, redimensionamento bilinear
+│   ├── entrada_saida.py     # Leitura/escrita (PIL), RGB->cinza BT.601, redimensionamento bilinear, leitura de H ground truth (XML)
 │   ├── caracteristicas.py   # Convolução separável, Gaussiana, Sobel, Harris, NMS 2D
-│   ├── casamento.py         # Patches normalizados, ZNCC, raio máximo, verificação cruzada, teste de razão
+│   ├── casamento.py         # Patches normalizados, ZNCC, raio máximo opcional, verificação cruzada, teste de razão
 │   ├── registro.py          # Rígida (Kabsch/Procrustes), Homografia (DLT Normalizado), RANSAC
-│   ├── transformacao.py     # Mapeamento inverso (H^-1), interpolação bilinear, máscara válida e recorte
-│   ├── metricas.py          # Inliers, RMSE, mediana, MAE compensado, ZNCC global, validação sintética
+│   ├── transformacao.py     # Mapeamento inverso (H^-1), interpolação bilinear, máscara válida, recorte comum e mosaico
+│   ├── metricas.py          # Inliers, RMSE, mediana, MAE compensado, ZNCC global, validação sintética e erro vs. GT
 │   └── visualizacao.py      # Figuras de diagnóstico (modo par) e timelapse GIF (modo sequência)
 └── main.py                  # CLI com modos: par, sequencia e sintetico
 ```
@@ -64,6 +64,7 @@ fp1-trabalho-final/
   - Interpolação bilinear manual nos 3 canais RGB.
   - Retorno simultâneo da imagem alinhada e da **máscara booleana de pixels válidos**.
 - `calcula_recorte_comum(mascaras_validas)`: calcula o retângulo interno comum livre de bordas pretas para recorte da sequência alinhada.
+- `compoe_mosaico(img_ref, img_alvo, H)`: projeta os cantos de `img_alvo` via $H$, cria um *canvas* expandido com deslocamento $T_{\mathrm{offset}}$ que engloba ambas as imagens sem cortes e funde as duas imagens na área de sobreposição (ideal para pares como `data/oxford-graf/`).
 
 ### Fase 5 — Métricas, Validação Sintética e Visualizações (`metricas.py`, `visualizacao.py`)
 - **`metricas.py`**
@@ -77,7 +78,7 @@ fp1-trabalho-final/
   - `gera_timelapse_comparativo(...)`: GIF *timelapse* lado a lado (*Original* vs. *Alinhada*).
 
 ### Fase 6 — Interface CLI e Testes no Dataset (`main.py`)
-- `python3 main.py par <img_ref> <img_alvo> [--saida output/par]` — executa e compara **Rígida vs. Homografia**, imprimindo métricas e salvando figuras.
+- `python3 main.py par <img_ref> <img_alvo> [--saida output/par] [--desloc-max 0.15] [--gt H.xml]` — executa e compara **Rígida vs. Homografia**, gera o **mosaico combinado** (*canvas* expandido), imprime métricas (incluindo erro contra *ground truth* se `--gt` for fornecido) e salva figuras.
 - `python3 main.py sequencia <pasta_dados> [--ref img_0000.png] [--modelo homografia] [--saida output/sequencia]` — alinha todas as imagens da pasta, salva as imagens alinhadas (recortadas) e gera o *timelapse* comparativo.
 - `python3 main.py sintetico <caminho_imagem> [--saida output/sintetico]` — executa a validação sintética com *ground truth* conhecido para ambos os modelos.
 
