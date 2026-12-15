@@ -190,7 +190,7 @@ def modo_sequencia(pasta: Path) -> None:
     salva_timelapse(
         caminhos_orig_ok,
         caminhos_ali_ok,
-        pasta_saida / "timelapse.gif",
+        pasta_saida / "timelapse.mp4",
         caixa_recorte=(x0, y0, x1, y1),
     )
     print(f"Concluido: {len(alinhadas_ok)}/{len(caminhos)} alinhadas ({falhas} falhas).")

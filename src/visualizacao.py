@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import shutil
+import subprocess
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -145,47 +147,87 @@ def salva_figuras_par(
 def salva_timelapse(
     caminhos_originais: list[Path],
     caminhos_alinhados: list[Path],
-    caminho_gif: str | Path,
+    caminho_saida: str | Path,
     caixa_recorte: tuple[int, int, int, int] | None = None,
-    largura_painel: int = 560,
-    duracao_ms: int = 160,
-) -> None:
-    """Gera GIF timelapse comparativo lado a lado (Original vs Alinhada)."""
-    quadros: list[Image.Image] = []
-    total = len(caminhos_originais)
+    largura_painel: int = 960,
+    fps: int = 6,
+) -> Path:
+    """Gera vídeo MP4 (H.264 alta qualidade via ffmpeg) comparando Original vs. Alinhada.
 
-    for idx, (p_orig, p_ali) in enumerate(zip(caminhos_originais, caminhos_alinhados), start=1):
+    Se ffmpeg não estiver disponível no sistema, salva como GIF animado.
+    """
+    caminho_saida = Path(caminho_saida)
+    caminho_saida.parent.mkdir(parents=True, exist_ok=True)
+    total = len(caminhos_originais)
+    if total == 0:
+        return caminho_saida
+
+    # Calcula altura par (exigência do codec H.264 yuv420p)
+    with Image.open(caminhos_alinhados[0]) as amostra:
+        w, h = amostra.size
+    nova_h = max(2, int(round(largura_painel * h / w)))
+    nova_h -= nova_h % 2
+    largura_total = largura_painel * 2
+
+    def _gera_quadro(idx: int, p_orig: Path, p_ali: Path) -> Image.Image:
         im_orig = Image.open(p_orig).convert("RGB")
         im_ali = Image.open(p_ali).convert("RGB")
-
         if caixa_recorte is not None:
             x0, y0, x1, y1 = caixa_recorte
             im_orig = im_orig.crop((x0, y0, x1, y1))
 
-        w, h = im_ali.size
-        nova_h = max(1, int(round(largura_painel * h / w)))
         im_orig = im_orig.resize((largura_painel, nova_h), Image.Resampling.BILINEAR)
         im_ali = im_ali.resize((largura_painel, nova_h), Image.Resampling.BILINEAR)
 
-        canvas = Image.new("RGB", (largura_painel * 2, nova_h))
+        canvas = Image.new("RGB", (largura_total, nova_h))
         canvas.paste(im_orig, (0, 0))
         canvas.paste(im_ali, (largura_painel, 0))
 
         draw = ImageDraw.Draw(canvas)
-        draw.rectangle([(8, 8), (195, 32)], fill=(15, 23, 42))
-        draw.text((14, 14), f"Original ({idx:02d}/{total:02d})", fill=(255, 255, 255))
-        draw.rectangle([(largura_painel + 8, 8), (largura_painel + 205, 32)], fill=(15, 23, 42))
-        draw.text((largura_painel + 14, 14), f"Alinhada ({idx:02d}/{total:02d})", fill=(134, 239, 172))
+        draw.rectangle([(10, 10), (205, 36)], fill=(15, 23, 42))
+        draw.text((18, 17), f"Original ({idx:02d}/{total:02d})", fill=(255, 255, 255))
+        draw.rectangle([(largura_painel + 10, 10), (largura_painel + 215, 36)], fill=(15, 23, 42))
+        draw.text((largura_painel + 18, 17), f"Alinhada ({idx:02d}/{total:02d})", fill=(134, 239, 172))
+        return canvas
 
-        quadros.append(canvas.convert("P", palette=Image.Palette.ADAPTIVE, colors=256))
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg is not None and caminho_saida.suffix.lower() == ".mp4":
+        cmd = [
+            ffmpeg,
+            "-y",
+            "-f", "rawvideo",
+            "-vcodec", "rawvideo",
+            "-pix_fmt", "rgb24",
+            "-s", f"{largura_total}x{nova_h}",
+            "-r", str(fps),
+            "-i", "-",
+            "-c:v", "libx264",
+            "-crf", "18",
+            "-pix_fmt", "yuv420p",
+            "-movflags", "+faststart",
+            str(caminho_saida),
+        ]
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        assert proc.stdin is not None
+        for idx, (p_orig, p_ali) in enumerate(zip(caminhos_originais, caminhos_alinhados), start=1):
+            quadro = _gera_quadro(idx, p_orig, p_ali)
+            proc.stdin.write(quadro.tobytes())
+        proc.stdin.close()
+        proc.wait()
+        if proc.returncode == 0:
+            return caminho_saida
 
-    caminho_gif = Path(caminho_gif)
-    caminho_gif.parent.mkdir(parents=True, exist_ok=True)
-    if quadros:
-        quadros[0].save(
-            caminho_gif,
-            save_all=True,
-            append_images=quadros[1:],
-            duration=duracao_ms,
-            loop=0,
-        )
+    # Fallback para GIF caso ffmpeg não esteja instalado
+    caminho_gif = caminho_saida.with_suffix(".gif")
+    quadros = [
+        _gera_quadro(idx, p_orig, p_ali).convert("P", palette=Image.Palette.ADAPTIVE, colors=256)
+        for idx, (p_orig, p_ali) in enumerate(zip(caminhos_originais, caminhos_alinhados), start=1)
+    ]
+    quadros[0].save(
+        caminho_gif,
+        save_all=True,
+        append_images=quadros[1:],
+        duration=int(round(1000 / fps)),
+        loop=0,
+    )
+    return caminho_gif
