@@ -1,5 +1,5 @@
-python gera_video.py video/ -o saida.mp4 --fps 2
-python gera_video.py video/ --lado-a-lado
-python compara.py video/img_0000.png video/img_0010.png
-python compara.py video/img_0000.png video/img_0010.png --salvar saida/
-
+python3 codigo.py data/janela-rafa/img_0000.png data/janela-rafa/img_0010.png
+python3 compara.py data/janela-rafa/img_0000.png data/janela-rafa/img_0010.png
+python3 compara.py data/janela-rafa/img_0000.png data/janela-rafa/img_0010.png --salvar saida/
+python3 gera_video.py data/janela-rafa/ -o saida.mp4 --fps 2
+python3 gera_video.py data/janela-rafa/ -o saida_lado_a_lado.mp4 --fps 2 --lado-a-lado
