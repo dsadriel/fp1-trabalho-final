@@ -1,6 +1,11 @@
 # Datasets e saídas geradas
 data/
 output/
+saida/
+video/
+paisagem/
+sala/
+*.mp4
 
 # Python
 __pycache__/

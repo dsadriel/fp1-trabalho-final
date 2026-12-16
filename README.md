@@ -59,47 +59,40 @@ Comparamos dois modelos geométricos 2D para avaliar na prática o ganho de mode
 
 ## 4. Estrutura e Execução
 
+> **Nota sobre branches:** esta branch (`main`) contém a implementação principal do grupo (`codigo.py`, `compara.py`, `gera_video.py`). Uma implementação alternativa modular em NumPy puro (com comparativo Rígida vs. Homografia, mosaico e validação sintética) está preservada na branch [`implementacao-alternativa`](../../tree/implementacao-alternativa).
+
 ### Estrutura do Projeto
 ```text
 fp1-trabalho-final/
-├── main.py                  # Interface de linha de comando (mosaico, sequencia, sintetico)
-├── src/
-│   ├── entrada_saida.py     # Leitura/escrita (Pillow), BT.601 e redimensionamento bilinear
-│   ├── caracteristicas.py   # Convolução separável, Gaussiana, Sobel, Harris e NMS 2D
-│   ├── casamento.py         # Patches normalizados, ZNCC, verificação cruzada e teste de razão
-│   ├── registro.py          # Rígida (Kabsch/Procrustes), Homografia (DLT Normalizado) e RANSAC
-│   ├── transformacao.py     # Mapeamento inverso (H^-1), interpolação bilinear, recorte e mosaico
-│   ├── metricas.py          # Inliers, RMSE/mediana, MAE compensado, ZNCC global e validação sintética
-│   └── visualizacao.py      # Figuras comparativas e vídeo timelapse (MP4 / GIF)
+├── codigo.py       # Pipeline principal: Harris, descritores ZNCC, pareamento, RANSAC, homografia e warping bilinear
+├── compara.py      # Compara duas imagens gerando figuras de cada etapa (cantos, pares, sobreposição 50/50, mapa de erro)
+├── gera_video.py   # Alinha todas as imagens de uma pasta à primeira e compila um vídeo MP4 (ou lado a lado)
+├── comandos.txt    # Exemplos rápidos de comandos de execução
 ├── ENUNCIADO.pdf
 └── README.md
 ```
 
-### Diretrizes de Implementação
-- **Linguagem:** Python 3 com **NumPy** para toda a matemática, convoluções, detecção, casamento, RANSAC, DLT e *warping*.
-- **Bibliotecas auxiliares:** **Pillow (`PIL`)** restrita estritamente à leitura/escrita de imagens e desenho de figuras; **`ffmpeg`** (opcional) usado apenas para codificar o *timelapse* em MP4 de alta qualidade (com *fallback* automático para GIF).
-- **Proibição de caixas-pretas:** sem uso de funções prontas de registro, detecção de cantos, estimação de homografia ou *warping* (ex.: OpenCV, `scipy.ndimage`, MATLAB Image Processing Toolbox).
+### Dependências
+- Python 3 com `numpy`, `opencv-python` (`cv2`) e `matplotlib`.
 
 ### Exemplos de Execução
 
-**1. Validação sintética (*ground truth* conhecido):**
+**1. Alinhar duas imagens diretamente:**
 ```bash
-python3 main.py sintetico data/janela-rafa/img_0000.png
+python3 codigo.py data/janela-rafa/img_0000.png data/janela-rafa/img_0010.png
 ```
-Aplica transformações conhecidas (Rígida e Homografia), recupera com o pipeline, imprime o erro exato em pixels contra o gabarito e salva as imagens em `output/sintetico/`.
 
-**2. Modo mosaico (comparativo Rígida vs. Homografia + composição em *canvas* expandido):**
+**2. Comparar duas imagens (gerando figuras de cada etapa):**
 ```bash
-python3 main.py mosaico data/oxford-graf
-python3 main.py mosaico data/hpatches/v_posters
+python3 compara.py data/janela-rafa/img_0000.png data/janela-rafa/img_0010.png
+python3 compara.py data/janela-rafa/img_0000.png data/janela-rafa/img_0010.png --salvar saida/
 ```
-Compara Rígida vs. Homografia no primeiro par, imprime as métricas e salva `correspondencias.png`, `sobreposicao_50_50.png`, `mapa_diferenca.png` e `mosaico.png` em `output/mosaico/<nome_da_pasta>/`.
 
-**3. Modo sequência (alinhamento em lote + *timelapse* comparativo):**
+**3. Alinhar uma sequência de imagens e gerar vídeo:**
 ```bash
-python3 main.py sequencia data/janela-rafa
+python3 gera_video.py data/janela-rafa/ -o saida.mp4 --fps 2
+python3 gera_video.py data/janela-rafa/ --lado-a-lado
 ```
-Alinha todas as imagens da pasta à primeira imagem, calcula o recorte comum sem bordas pretas, salva as imagens alinhadas em `output/sequencia/<nome_da_pasta>/alinhadas/` e gera o vídeo comparativo `timelapse.mp4` (Original vs. Alinhada).
 
 ---
 
