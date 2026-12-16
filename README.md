@@ -6,7 +6,7 @@
 
 ## 1. Objetivo
 
-Desenvolver, **do zero** (sem uso de funções prontas de registro/warping de bibliotecas como OpenCV ou MATLAB), um pipeline completo de **Registro de Imagens baseado em Características (*Feature-based Image Registration*)** utilizando **Registro de Conjuntos de Pontos (*Point-Set Registration*)** para alinhar geometricamente fotografias de uma mesma cena capturadas sob pequenas variações de pose da câmera e diferentes condições de iluminação, gerando as imagens finais alinhadas.
+Desenvolver, **sem funções prontas de registro, estimação de homografia ou *warping*** (ex.: `cv2.findHomography`, `cv2.warpPerspective`), um pipeline completo de **Registro de Imagens baseado em Características (*Feature-based Image Registration*)** utilizando **Registro de Conjuntos de Pontos (*Point-Set Registration*)** para alinhar geometricamente fotografias de uma mesma cena capturadas sob pequenas variações de pose da câmera e diferentes condições de iluminação, gerando as imagens finais alinhadas.
 
 O projeto segue as especificações de [ENUNCIADO.pdf](ENUNCIADO.pdf), abrangendo fundamentação teórica, implementação própria, execução ao vivo, análise quantitativa e discussão crítica das limitações.
 
@@ -30,30 +30,27 @@ Como conjunto de dados inicial para desenvolvimento e avaliação, utilizamos um
 O sistema segue as quatro etapas canônicas de *Feature-based Image Registration* descritas por **Zitová & Flusser (2003)**:
 
 ### Pré-processamento
-- Conversão RGB $\rightarrow$ escala de cinza por luminância BT.601 ($Y = 0.299R + 0.587G + 0.114B$), aplicada à imagem inteira.
+- Conversão BGR $\rightarrow$ escala de cinza (`cv2.cvtColor`, luminância $Y = 0.299R + 0.587G + 0.114B$), aplicada à imagem inteira em resolução original.
 
 ### Etapa 1 — Detecção de Características (*Feature Detection*)
-- **Detector de Cantos de Harris** (*Harris & Stephens, 1988*) implementado manualmente:
-  - Suavização Gaussiana separável e cálculo de gradientes espaciais $I_x, I_y$ via operador de Sobel.
-  - Construção do tensor de estrutura $M$ suavizado por janela Gaussiana.
-  - Cálculo da resposta de Harris $R = \det(M) - k \cdot (\mathrm{tr}(M))^2$.
-  - **Supressão Não-Máxima (NMS)** e seleção dos cantos mais salientes.
+- **Detector de Cantos de Harris** (*Harris & Stephens, 1988*), com a resposta calculada manualmente e o OpenCV usado apenas para as filtragens básicas:
+  - Suavização Gaussiana 5×5 ($\sigma = 1$) e gradientes espaciais $I_x, I_y$ via operador de Sobel 3×3.
+  - Construção do tensor de estrutura $M$ suavizado por janela Gaussiana ($\sigma = 2$).
+  - Cálculo da resposta de Harris $R = \det(M) - k \cdot (\mathrm{tr}(M))^2$, com $k = 0{,}04$.
+  - **Supressão Não-Máxima (NMS)** por dilatação em janela 15×15, mantendo os picos com $R > 1\%$ do maior $R$.
 
 ### Etapa 2 — Casamento de Características (*Feature Matching*)
-- Extração de janelas locais (*patches*) ao redor de cada canto detectado.
-- Comparação via **ZNCC (*Zero-Mean Normalized Cross-Correlation*)**, escolhida por ser invariante a variações lineares de brilho e contraste causadas por clima e iluminação.
-- Filtragem de correspondências ambíguas com restrição de raio espacial, **verificação cruzada (*cross-check*)** e **teste de razão**.
+- Extração de janelas locais (*patches*) 21×21 ao redor de cada canto, com média zero e norma unitária.
+- Comparação via **ZNCC (*Zero-Mean Normalized Cross-Correlation*)**, escolhida por ser invariante a variações lineares de brilho e contraste causadas por clima e iluminação. Com os patches normalizados, a matriz de ZNCC entre todos os pares é um único produto matricial.
+- Um par é aceito quando passa na **verificação cruzada (*cross-check*)** (cada canto é o melhor candidato do outro) e tem ZNCC ≥ 0,8.
 
 ### Etapa 3 — Estimação do Modelo Geométrico (*Point-Set Registration*)
-Comparamos dois modelos geométricos 2D para avaliar na prática o ganho de modelar perspectiva frente a um movimento puramente rígido:
-- **Transformação Rígida 2D (3 graus de liberdade — rotação + translação):** estimada em forma fechada pelo **algoritmo de Kabsch / Procrustes** (*Kabsch, 1976*) via SVD da matriz de covariância centrada, garantindo $\det(R) = +1$ (sem reflexão).
-- **Homografia 2D (8 graus de liberdade — matriz $H \in \mathbb{R}^{3 \times 3}$):** modela rotação 3D da câmera e distorção de perspectiva, estimada via **DLT (*Direct Linear Transform*) Normalizado** (*Hartley & Zisserman, 2004*) resolvendo o sistema homogêneo $A\mathbf{h} = \mathbf{0}$ por SVD.
-- **RANSAC** (*Fischler & Bolles, 1981*): estimação iterativa robusta aplicada a ambos os modelos para descartar *outliers* (árvores, reflexos, nuvens, estruturas repetitivas), seguida de re-estimação usando todos os *inliers*.
+- **Homografia 2D (8 graus de liberdade — matriz $H \in \mathbb{R}^{3 \times 3}$):** modela rotação 3D da câmera e distorção de perspectiva. É estimada fixando $h_{33} = 1$ e resolvendo o sistema linear sobredeterminado resultante (2 equações por par) por **mínimos quadrados** (*Hartley & Zisserman, 2004*).
+- **RANSAC** (*Fischler & Bolles, 1981*): 2000 sorteios de 4 pares (semente fixa, resultado reprodutível), tolerância de 10 px, para descartar *outliers* (árvores, reflexos, nuvens, estruturas repetitivas). Depois, a homografia é reajustada com todos os *inliers* e os *inliers* são recalculados, repetindo o ciclo 3 vezes antes do ajuste final.
 
 ### Etapa 4 — Reamostragem (*Image Warping*)
 - **Mapeamento inverso (*backward mapping*):** para cada pixel $(x, y)$ da imagem de destino, projeta-se via $H^{-1}$ para obter a coordenada contínua $(u, v)$ na imagem alvo, evitando buracos na imagem final.
-- **Interpolação Bilinear** (*Gonzalez & Woods, 2018*) implementada manualmente sobre os 4 vizinhos mais próximos.
-- **Recorte da área comum** (no modo sequência) ou **composição em mosaico** sobre *canvas* expandido (no modo mosaico).
+- **Interpolação Bilinear** (*Gonzalez & Woods, 2018*) implementada manualmente sobre os 4 vizinhos mais próximos; pixels cuja origem cai fora da imagem ficam pretos e são marcados como inválidos.
 
 ---
 
@@ -100,28 +97,26 @@ python3 gera_video.py data/janela-rafa/ --lado-a-lado
 
 ### Métricas Quantitativas
 - **Geométricas (nos pontos casados):**
-  - Número e taxa de *inliers* do RANSAC (pares que concordam com a transformação estimada).
-  - Erro de reprojeção nos *inliers* (**RMSE** e **erro mediano** em pixels).
-- **Na imagem final (sobre pixels na região válida comum, antes vs. depois):**
+  - Número de pares casados e de *inliers* do RANSAC (pares que concordam com a homografia estimada).
+  - Erro de reprojeção nos *inliers* (**erro mediano** e **erro máximo** em pixels).
+- **Na imagem final (sobre os pixels válidos, antes vs. depois):**
   - **Diferença Absoluta Média (MAE)** com compensação de exposição (descontando a diferença mediana de brilho entre as imagens).
-  - **ZNCC global** (correlação normalizada sobre os pixels da região válida, invariante a variações lineares de brilho e contraste).
-- **Validação sintética (*ground truth*):**
-  - Aplicação de uma transformação geométrica conhecida ($H_{\mathrm{gt}}$) sobre uma imagem real para medir o erro exato recuperado pelo pipeline em ambiente controlado, isolando a precisão do algoritmo das variações climáticas da cena.
 
 ### Visualizações e Saídas
-- **Modo mosaico (comparação Rígida vs. Homografia + composição):**
-  - Cantos de Harris detectados e correspondências (*inliers* vs. *outliers*).
-  - Sobreposição 50/50 (*Original* vs. *Rígida* vs. *Homografia*).
-  - Mapa de diferença absoluta compensada (*Original* vs. *Rígida* vs. *Homografia*).
-  - Mosaico combinado em *canvas* expandido.
-- **Modo sequência (dataset completo):**
-  - Imagens finais alinhadas (com recorte da região comum válida sem bordas pretas).
-  - *Timelapse* comparativo lado a lado em MP4 (*Original* vs. *Alinhada*).
+- **Comparação de um par (`compara.py`):**
+  - Cantos de Harris detectados em cada imagem.
+  - Correspondências (*inliers* em verde, *outliers* em vermelho).
+  - Posição dos cantos antes e depois da transformação.
+  - Imagem transformada e sobreposição 50/50.
+  - Mapa de erro absoluto compensado (antes vs. depois).
+- **Sequência completa (`gera_video.py`):**
+  - Vídeo MP4 com todas as imagens alinhadas à primeira, opcionalmente lado a lado (*Original* vs. *Alinhada*). Imagens com menos de 8 pares ou 8 *inliers* são ignoradas.
 
 ### Análise Crítica e Limitações
 - Impacto de variações fotométricas severas (nevoeiro fechado, *lens flare*, sombras fortes) no casamento de *patches*.
-- Limitações dos modelos geométricos: a transformação Rígida não corrige inclinação/perspectiva; a Homografia assume cena planar ou rotação pura da câmera, sofrendo **paralaxe** quando há deslocamento físico entre objetos próximos e distantes.
-- *Trade-off* entre velocidade e precisão na escolha da escala de detecção.
+- O descritor de *patch* não é invariante a rotação nem a escala: o método supõe pequenas variações de pose entre as capturas.
+- A homografia assume cena planar ou rotação pura da câmera, sofrendo **paralaxe** quando há deslocamento físico entre objetos próximos e distantes.
+- A estimação com $h_{33} = 1$ sem normalização das coordenadas é numericamente menos estável que o DLT normalizado.
 
 ### Entregáveis Acadêmicos *(conforme [ENUNCIADO.pdf](ENUNCIADO.pdf))*
 - Código-fonte completo, modular e executável ao vivo durante a apresentação.
@@ -136,6 +131,5 @@ python3 gera_video.py data/janela-rafa/ --lado-a-lado
 - **Gonzalez, R. C., & Woods, R. E.** (2018). *Digital Image Processing* (4th ed.). Pearson.
 - **Harris, C., & Stephens, M.** (1988). *A combined corner and edge detector*. Proceedings of the 4th Alvey Vision Conference, 147–151.
 - **Hartley, R., & Zisserman, A.** (2004). *Multiple View Geometry in Computer Vision* (2nd ed.). Cambridge University Press.
-- **Kabsch, W.** (1976). *A solution for the best rotation to relate two sets of vectors*. Acta Crystallographica Section A, 32(5), 922–923.
 - **Szeliski, R.** (2022). *Computer Vision: Algorithms and Applications* (2nd ed.). Springer.
 - **Zitová, B., & Flusser, J.** (2003). *Image registration methods: a survey*. Image and Vision Computing, 21(11), 977–1000.

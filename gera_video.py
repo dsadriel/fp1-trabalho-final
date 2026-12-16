@@ -11,14 +11,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from codigo import (
-    aplica_na_imagem,
-    carrega_imagem,
-    descritores,
-    encontra_cantos,
-    pareia,
-    ransac,
-)
+from codigo import aplica_na_imagem, carrega_imagem, descritores, encontra_cantos, pareia, ransac
 
 
 def alinha_par(img1, img2, tolerancia=10.0, iteracoes=2000, ref=None, min_pares=8):
